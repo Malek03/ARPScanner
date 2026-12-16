@@ -1,0 +1,1160 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>محاكي بروتوكول ARP ومسح الشبكات التفاعلي</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Cairo & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet" />
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <style>
+    body {
+      font-family: 'Cairo', system-ui, -apple-system, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    .font-mono-code {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+      direction: ltr;
+      unicode-bidi: isolate;
+    }
+    /* Smooth highlight transitions for code lines */
+    .code-step {
+      transition: all 0.3s ease;
+      border-right: 3px solid transparent;
+    }
+    .code-step.active {
+      background-color: rgba(56, 189, 248, 0.16);
+      border-right-color: #38bdf8;
+    }
+    /* Pulse animation for active nodes */
+    @keyframes pulseRing {
+      0% { transform: scale(1); opacity: 0.7; }
+      100% { transform: scale(1.22); opacity: 0; }
+    }
+    .node-pulse {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: pulseRing 1.4s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+    }
+    /* Custom scrollbar for terminal & tables */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- ==================== HEADER ==================== -->
+  <header class="bg-slate-900 text-white shadow-md sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col md:flex-row items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-xl bg-blue-600 flex items-center justify-center shadow-lg shadow-blue-600/30">
+          <i class="fa-solid fa-network-wired text-xl text-white"></i>
+        </div>
+        <div>
+          <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight">محاكي بروتوكول ARP ومسح الشبكات</h1>
+          <p class="text-xs sm:text-sm text-slate-300">أداة تعليمية تفاعلية لفهم حل العناوين وبناء ماسح الشبكة بـ Python &amp; Scapy</p>
+        </div>
+      </div>
+
+      <!-- Tab Switcher -->
+      <div class="flex bg-slate-800 p-1.5 rounded-xl border border-slate-700 w-full md:w-auto">
+        <button id="tabBtnArp" onclick="switchTab('arp')" class="flex-1 md:flex-none px-4 py-2 rounded-lg text-sm font-bold transition-all flex items-center justify-center gap-2 bg-blue-600 text-white shadow">
+          <i class="fa-solid fa-diagram-project"></i>
+          <span>محاكاة بروتوكول ARP</span>
+        </button>
+        <button id="tabBtnScanner" onclick="switchTab('scanner')" class="flex-1 md:flex-none px-4 py-2 rounded-lg text-sm font-bold transition-all flex items-center justify-center gap-2 text-slate-300 hover:text-white">
+          <i class="fa-solid fa-radar"></i>
+          <span>محاكي ARP Scanner (Scapy)</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN CONTENT ==================== -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+    <!-- ========================================================= -->
+    <!-- TAB 1: ARP PROTOCOL STEP-BY-STEP SIMULATOR                -->
+    <!-- ========================================================= -->
+    <section id="tabArp" class="space-y-5">
+
+      <!-- Controls Bar -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
+        <!-- Target Selector -->
+        <div class="flex flex-wrap items-center gap-3">
+          <span class="text-sm font-bold text-slate-700 flex items-center gap-2">
+            <i class="fa-solid fa-crosshairs text-blue-600"></i>
+            الجهاز الهدف (Target):
+          </span>
+          <select id="arpTargetSelect" onchange="onTargetChange()" class="bg-slate-50 border border-slate-300 text-slate-800 text-sm font-bold rounded-xl px-3.5 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <option value="D" selected>Host D (10.0.0.4)</option>
+            <option value="B">Host B (10.0.0.2)</option>
+            <option value="C">Host C (10.0.0.3)</option>
+          </select>
+          <span id="cacheStatusBadge" class="text-xs font-bold px-3 py-1.5 rounded-full bg-amber-100 text-amber-800">
+            <i class="fa-solid fa-circle-question ml-1"></i>MAC غير محفوظ في الكاش
+          </span>
+        </div>
+
+        <!-- Step Playback Controls -->
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btnPrevStep" onclick="prevArpStep()" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold transition disabled:opacity-40 flex items-center gap-1.5">
+            <i class="fa-solid fa-forward-step"></i>
+            <span>الخطوة السابقة</span>
+          </button>
+          <button id="btnNextStep" onclick="nextArpStep()" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold shadow-sm shadow-blue-600/20 transition disabled:opacity-40 flex items-center gap-1.5">
+            <span>الخطوة التالية</span>
+            <i class="fa-solid fa-backward-step"></i>
+          </button>
+          <button id="btnAutoPlay" onclick="toggleAutoPlay()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-sm transition flex items-center gap-1.5">
+            <i id="autoPlayIcon" class="fa-solid fa-play"></i>
+            <span id="autoPlayText">تشغيل تلقائي</span>
+          </button>
+          <button onclick="resetArpSim(true)" class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-sm font-bold transition flex items-center gap-1.5">
+            <i class="fa-solid fa-rotate-right"></i>
+            <span>إعادة تعيين / مسح الكاش</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Progress Bar -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm px-5 py-3 flex items-center gap-4">
+        <span id="stepCounterLabel" class="text-sm font-extrabold text-blue-700 whitespace-nowrap">جاهز للبدء</span>
+        <div class="flex-1 h-2.5 bg-slate-100 rounded-full overflow-hidden">
+          <div id="stepProgressBar" class="h-full bg-blue-600 rounded-full transition-all duration-300" style="width: 0%;"></div>
+        </div>
+        <div class="hidden sm:flex items-center gap-3 text-xs font-bold text-slate-500">
+          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-blue-600 inline-block"></span>ARP Request</span>
+          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block"></span>ARP Reply</span>
+          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span>Data</span>
+          <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span>Discard</span>
+        </div>
+      </div>
+
+      <!-- Main Grid: Topology Canvas + Side Panels -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+        <!-- Left/Main: Network Topology SVG Canvas (7 cols) -->
+        <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex flex-col">
+          <div class="flex items-center justify-between mb-2">
+            <h2 class="text-base font-extrabold text-slate-800 flex items-center gap-2">
+              <i class="fa-solid fa-sitemap text-blue-600"></i>
+              طوبولوجيا الشبكة المحلية (LAN Topology)
+            </h2>
+            <span class="text-xs font-mono-code bg-slate-100 text-slate-600 px-2.5 py-1 rounded-lg font-semibold">Subnet: 10.0.0.0/24</span>
+          </div>
+
+          <div class="w-full bg-slate-50 rounded-xl border border-slate-200 overflow-hidden relative">
+            <svg id="arpSvg" viewBox="0 0 760 440" class="w-full h-auto block select-none">
+              <!-- Subtle Grid Background -->
+              <defs>
+                <pattern id="gridPattern" width="32" height="32" patternUnits="userSpaceOnUse">
+                  <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#e2e8f0" stroke-width="0.8" />
+                </pattern>
+                <filter id="cardShadow" x="-10%" y="-10%" width="120%" height="120%">
+                  <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#0f172a" flood-opacity="0.08" />
+                </filter>
+              </defs>
+              <rect width="760" height="440" fill="url(#gridPattern)" />
+
+              <!-- Cables (Host <-> Switch) -->
+              <g id="arpCables" stroke="#94a3b8" stroke-width="4" stroke-linecap="round">
+                <line id="cable-A" x1="150" y1="100" x2="380" y2="220" />
+                <line id="cable-B" x1="610" y1="100" x2="380" y2="220" />
+                <line id="cable-C" x1="150" y1="340" x2="380" y2="220" />
+                <line id="cable-D" x1="610" y1="340" x2="380" y2="220" />
+              </g>
+
+              <!-- Central Switch -->
+              <g id="node-Switch" transform="translate(380, 220)" filter="url(#cardShadow)">
+                <rect x="-64" y="-32" width="128" height="64" rx="14" fill="#1e293b" stroke="#334155" stroke-width="2" />
+                <text x="0" y="-4" text-anchor="middle" fill="#38bdf8" font-size="15" font-weight="800">Switch</text>
+                <text x="0" y="16" text-anchor="middle" fill="#cbd5e1" font-size="11" font-weight="600">Layer 2 Hub</text>
+              </g>
+
+              <!-- Host A (Source) -->
+              <g id="node-A" transform="translate(130, 95)" filter="url(#cardShadow)">
+                <rect id="pulse-A" x="-95" y="-50" width="190" height="100" rx="16" fill="none" stroke="#2563eb" stroke-width="3" opacity="0" />
+                <rect id="box-A" x="-95" y="-50" width="190" height="100" rx="16" fill="#ffffff" stroke="#2563eb" stroke-width="2.5" />
+                <rect x="-95" y="-50" width="190" height="28" rx="14" fill="#eff6ff" />
+                <text x="0" y="-31" text-anchor="middle" fill="#1d4ed8" font-size="13" font-weight="800">Host A (المصدر)</text>
+                <text x="0" y="-2" text-anchor="middle" fill="#0f172a" font-size="14" font-weight="700" class="font-mono-code">10.0.0.1</text>
+                <text x="0" y="20" text-anchor="middle" fill="#64748b" font-size="11" font-weight="600" class="font-mono-code">AA:AA:AA:AA:AA:01</text>
+                <g id="badge-A" transform="translate(0, 52)"></g>
+              </g>
+
+              <!-- Host B -->
+              <g id="node-B" transform="translate(630, 95)" filter="url(#cardShadow)">
+                <rect id="pulse-B" x="-95" y="-50" width="190" height="100" rx="16" fill="none" stroke="#2563eb" stroke-width="3" opacity="0" />
+                <rect id="box-B" x="-95" y="-50" width="190" height="100" rx="16" fill="#ffffff" stroke="#cbd5e1" stroke-width="2" />
+                <rect x="-95" y="-50" width="190" height="28" rx="14" fill="#f1f5f9" />
+                <text id="title-B" x="0" y="-31" text-anchor="middle" fill="#334155" font-size="13" font-weight="800">Host B</text>
+                <text x="0" y="-2" text-anchor="middle" fill="#0f172a" font-size="14" font-weight="700" class="font-mono-code">10.0.0.2</text>
+                <text x="0" y="20" text-anchor="middle" fill="#64748b" font-size="11" font-weight="600" class="font-mono-code">BB:BB:BB:BB:BB:02</text>
+                <g id="badge-B" transform="translate(0, 52)"></g>
+              </g>
+
+              <!-- Host C -->
+              <g id="node-C" transform="translate(130, 345)" filter="url(#cardShadow)">
+                <rect id="pulse-C" x="-95" y="-50" width="190" height="100" rx="16" fill="none" stroke="#2563eb" stroke-width="3" opacity="0" />
+                <rect id="box-C" x="-95" y="-50" width="190" height="100" rx="16" fill="#ffffff" stroke="#cbd5e1" stroke-width="2" />
+                <rect x="-95" y="-50" width="190" height="28" rx="14" fill="#f1f5f9" />
+                <text id="title-C" x="0" y="-31" text-anchor="middle" fill="#334155" font-size="13" font-weight="800">Host C</text>
+                <text x="0" y="-2" text-anchor="middle" fill="#0f172a" font-size="14" font-weight="700" class="font-mono-code">10.0.0.3</text>
+                <text x="0" y="20" text-anchor="middle" fill="#64748b" font-size="11" font-weight="600" class="font-mono-code">CC:CC:CC:CC:CC:03</text>
+                <g id="badge-C" transform="translate(0, -64)"></g>
+              </g>
+
+              <!-- Host D (Default Target) -->
+              <g id="node-D" transform="translate(630, 345)" filter="url(#cardShadow)">
+                <rect id="pulse-D" x="-95" y="-50" width="190" height="100" rx="16" fill="none" stroke="#10b981" stroke-width="3" opacity="0" />
+                <rect id="box-D" x="-95" y="-50" width="190" height="100" rx="16" fill="#ffffff" stroke="#10b981" stroke-width="2.5" />
+                <rect x="-95" y="-50" width="190" height="28" rx="14" fill="#ecfdf5" />
+                <text id="title-D" x="0" y="-31" text-anchor="middle" fill="#047857" font-size="13" font-weight="800">Host D (الهدف)</text>
+                <text x="0" y="-2" text-anchor="middle" fill="#0f172a" font-size="14" font-weight="700" class="font-mono-code">10.0.0.4</text>
+                <text x="0" y="20" text-anchor="middle" fill="#64748b" font-size="11" font-weight="600" class="font-mono-code">DD:DD:DD:DD:DD:04</text>
+                <g id="badge-D" transform="translate(0, -64)"></g>
+              </g>
+
+              <!-- Dynamic Animated Packets Layer -->
+              <g id="arpPacketsLayer"></g>
+            </svg>
+          </div>
+        </div>
+
+        <!-- Right: Side Panels (5 cols) -->
+        <div class="lg:col-span-5 space-y-4">
+
+          <!-- Panel 1: Interactive Step Explanation -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4">
+            <div class="flex items-center justify-between mb-2">
+              <h3 class="text-sm font-extrabold text-slate-800 flex items-center gap-2">
+                <i class="fa-solid fa-chalkboard-user text-blue-600"></i>
+                الشرح التفاعلي للخطوة الحالية
+              </h3>
+              <span id="stepBadge" class="text-xs font-bold px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700">البداية</span>
+            </div>
+            <h4 id="stepTitle" class="text-base font-extrabold text-slate-900 mb-1.5">مستعد لبدء محاكاة بروتوكول ARP</h4>
+            <p id="stepDesc" class="text-sm text-slate-600 leading-relaxed">
+              اختر الجهاز الهدف من القائمة بالأعلى ثم اضغط على <b>"الخطوة التالية"</b> أو <b>"تشغيل تلقائي"</b> لمشاهدة كيف يكتشف الجهاز A عنوان الـ MAC الخاص بالهدف عبر الشبكة المحلية.
+            </p>
+          </div>
+
+          <!-- Panel 2: Host A ARP Cache Table -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4">
+            <div class="flex items-center justify-between mb-2.5">
+              <h3 class="text-sm font-extrabold text-slate-800 flex items-center gap-2">
+                <i class="fa-solid fa-table-list text-emerald-600"></i>
+                جدول ARP Cache (للجهاز A)
+              </h3>
+              <span class="text-xs text-slate-500 font-semibold">ذاكرة مؤقتة</span>
+            </div>
+            <div class="overflow-hidden rounded-xl border border-slate-200">
+              <table class="w-full text-right text-xs sm:text-sm">
+                <thead class="bg-slate-100 text-slate-700 font-bold">
+                  <tr>
+                    <th class="py-2 px-3">IP Address</th>
+                    <th class="py-2 px-3">MAC Address</th>
+                    <th class="py-2 px-3">الحالة</th>
+                  </tr>
+                </thead>
+                <tbody id="arpCacheTableBody" class="divide-y divide-slate-100 bg-white">
+                  <!-- Populated dynamically -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Panel 3: Packet Inspector -->
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4">
+            <div class="flex items-center justify-between mb-2.5">
+              <h3 class="text-sm font-extrabold text-slate-800 flex items-center gap-2">
+                <i class="fa-solid fa-microscope text-amber-600"></i>
+                معاين الحزمة (Packet Inspector)
+              </h3>
+              <span id="inspectorType" class="text-xs font-mono-code font-bold px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-600">لا توجد حزمة</span>
+            </div>
+
+            <div id="packetInspectorContent" class="space-y-2.5 text-xs">
+              <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-500 text-center">
+                ستظهر تفاصيل ترويسة Ethernet (الطبقة 2) وحمولة ARP هنا بمجرد إنشاء الحزمة.
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- TAB 2: ARP NETWORK SCANNER (PYTHON SCAPY) SIMULATOR       -->
+    <!-- ========================================================= -->
+    <section id="tabScanner" class="hidden space-y-5">
+
+      <!-- Scanner Controls Bar -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+        <div class="flex flex-wrap items-center gap-3 flex-1">
+          <label for="subnetInput" class="text-sm font-extrabold text-slate-700 flex items-center gap-2">
+            <i class="fa-solid fa-globe text-blue-600"></i>
+            نطاق الشبكة المستهدف (Subnet):
+          </label>
+          <input id="subnetInput" type="text" value="192.168.100.1/24" class="font-mono-code bg-slate-50 border border-slate-300 text-slate-900 font-bold text-sm rounded-xl px-4 py-2 w-56 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btnRunScan" onclick="runScapyScanner()" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-extrabold shadow-sm shadow-blue-600/20 transition flex items-center gap-2 disabled:opacity-50">
+            <i class="fa-solid fa-play"></i>
+            <span>بدء المسح (Run Scan)</span>
+          </button>
+          <button onclick="resetScannerSim()" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-bold transition flex items-center gap-1.5">
+            <i class="fa-solid fa-rotate-right"></i>
+            <span>إعادة تعيين</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Main Grid: Visual Topology + Code & Terminal -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+        <!-- Left: Scanner Visual Topology (6 cols) -->
+        <div class="lg:col-span-6 space-y-4">
+          <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4">
+            <div class="flex items-center justify-between mb-3">
+              <h2 class="text-base font-extrabold text-slate-800 flex items-center gap-2">
+                <i class="fa-solid fa-tower-broadcast text-blue-600"></i>
+                محاكاة مسح الشبكة المحلية
+              </h2>
+              <span id="scannerStatusBadge" class="text-xs font-bold px-3 py-1 rounded-full bg-slate-100 text-slate-600">جاهز للمسح</span>
+            </div>
+
+            <div class="w-full bg-slate-50 rounded-xl border border-slate-200 overflow-hidden">
+              <svg id="scannerSvg" viewBox="0 0 680 440" class="w-full h-auto block select-none">
+                <!-- Self-contained defs so SVG never breaks when Tab 1 is hidden -->
+                <defs>
+                  <pattern id="scannerGridPattern" width="32" height="32" patternUnits="userSpaceOnUse">
+                    <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#e2e8f0" stroke-width="0.8" />
+                  </pattern>
+                  <filter id="scannerCardShadow" x="-15%" y="-15%" width="130%" height="130%">
+                    <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#0f172a" flood-opacity="0.1" />
+                  </filter>
+                  <filter id="scannerGreenGlow" x="-20%" y="-20%" width="140%" height="140%">
+                    <feDropShadow dx="0" dy="0" stdDeviation="6" flood-color="#10b981" flood-opacity="0.45" />
+                  </filter>
+                </defs>
+
+                <rect width="680" height="440" fill="url(#scannerGridPattern)" />
+
+                <!-- Cables -->
+                <g stroke="#94a3b8" stroke-width="3.5" stroke-linecap="round">
+                  <line x1="120" y1="220" x2="310" y2="220" />
+                  <line x1="310" y1="220" x2="535" y2="65" />
+                  <line x1="310" y1="220" x2="535" y2="168" />
+                  <line x1="310" y1="220" x2="535" y2="272" />
+                  <line x1="310" y1="220" x2="535" y2="375" />
+                </g>
+
+                <!-- Scanner Host (Python Scapy PC) -->
+                <g transform="translate(105, 220)" filter="url(#scannerCardShadow)">
+                  <rect x="-90" y="-62" width="180" height="124" rx="16" fill="#0f172a" stroke="#38bdf8" stroke-width="2.5" />
+                  <rect x="-18" y="-50" width="36" height="24" rx="4" fill="#1e293b" stroke="#38bdf8" stroke-width="2" />
+                  <line x1="-8" y1="-20" x2="8" y2="-20" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round" />
+                  <line x1="0" y1="-26" x2="0" y2="-20" stroke="#38bdf8" stroke-width="2.5" />
+                  <text x="0" y="-2" text-anchor="middle" fill="#38bdf8" font-size="13" font-weight="800">Scanner PC (Scapy)</text>
+                  <text x="0" y="18" text-anchor="middle" fill="#f8fafc" font-size="12" font-weight="700" class="font-mono-code">192.168.100.10</text>
+                  <text x="0" y="36" text-anchor="middle" fill="#94a3b8" font-size="10" class="font-mono-code">00:1A:2B:3C:4D:10</text>
+                  <text x="0" y="52" text-anchor="middle" fill="#34d399" font-size="10" font-weight="700">جهاز الماسح</text>
+                </g>
+
+                <!-- Central Switch -->
+                <g transform="translate(310, 220)" filter="url(#scannerCardShadow)">
+                  <rect x="-52" y="-36" width="104" height="72" rx="14" fill="#1e293b" stroke="#38bdf8" stroke-width="2" />
+                  <path d="M -16 -18 L 16 -18 M 11 -22 L 16 -18 L 11 -14" stroke="#38bdf8" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+                  <path d="M 16 -8 L -16 -8 M -11 -12 L -16 -8 L -11 -4" stroke="#38bdf8" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+                  <text x="0" y="12" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="800">Switch</text>
+                  <text x="0" y="26" text-anchor="middle" fill="#94a3b8" font-size="10" font-weight="600">مبدل الشبكة</text>
+                </g>
+
+                <!-- Discovered Device 0: Router -->
+                <g id="scan-dev-0" transform="translate(550, 65)" filter="url(#scannerCardShadow)">
+                  <rect id="sbox-0" x="-112" y="-40" width="224" height="80" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="2" />
+                  <circle cx="-86" cy="-12" r="14" fill="#eff6ff" />
+                  <rect x="-95" y="-16" width="18" height="9" rx="2" fill="#2563eb" />
+                  <line x1="-90" y1="-16" x2="-92" y2="-23" stroke="#2563eb" stroke-width="1.8" />
+                  <line x1="-82" y1="-16" x2="-80" y2="-23" stroke="#2563eb" stroke-width="1.8" />
+                  <text x="12" y="-17" text-anchor="middle" fill="#0f172a" font-size="13" font-weight="800">Router (الموجه)</text>
+                  <text x="12" y="1" text-anchor="middle" fill="#2563eb" font-size="12" font-weight="700" class="font-mono-code">192.168.100.1</text>
+                  <text id="smac-0" x="12" y="17" text-anchor="middle" fill="#94a3b8" font-size="10" class="font-mono-code">MAC: ??:??:??:??:??:??</text>
+                  <text id="sstat-0" x="12" y="32" text-anchor="middle" fill="#64748b" font-size="10" font-weight="700">غير مكتشف</text>
+                </g>
+
+                <!-- Discovered Device 1: Laptop -->
+                <g id="scan-dev-1" transform="translate(550, 168)" filter="url(#scannerCardShadow)">
+                  <rect id="sbox-1" x="-112" y="-40" width="224" height="80" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="2" />
+                  <circle cx="-86" cy="-12" r="14" fill="#eff6ff" />
+                  <rect x="-94" y="-19" width="16" height="11" rx="1.5" fill="none" stroke="#2563eb" stroke-width="1.8" />
+                  <line x1="-97" y1="-6" x2="-75" y2="-6" stroke="#2563eb" stroke-width="2" stroke-linecap="round" />
+                  <text x="12" y="-17" text-anchor="middle" fill="#0f172a" font-size="13" font-weight="800">Laptop (حاسوب)</text>
+                  <text x="12" y="1" text-anchor="middle" fill="#2563eb" font-size="12" font-weight="700" class="font-mono-code">192.168.100.15</text>
+                  <text id="smac-1" x="12" y="17" text-anchor="middle" fill="#94a3b8" font-size="10" class="font-mono-code">MAC: ??:??:??:??:??:??</text>
+                  <text id="sstat-1" x="12" y="32" text-anchor="middle" fill="#64748b" font-size="10" font-weight="700">غير مكتشف</text>
+                </g>
+
+                <!-- Discovered Device 2: Smartphone -->
+                <g id="scan-dev-2" transform="translate(550, 272)" filter="url(#scannerCardShadow)">
+                  <rect id="sbox-2" x="-112" y="-40" width="224" height="80" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="2" />
+                  <circle cx="-86" cy="-12" r="14" fill="#eff6ff" />
+                  <rect x="-91" y="-21" width="10" height="18" rx="2" fill="none" stroke="#2563eb" stroke-width="1.8" />
+                  <circle cx="-86" cy="-6" r="1" fill="#2563eb" />
+                  <text x="12" y="-17" text-anchor="middle" fill="#0f172a" font-size="13" font-weight="800">Smartphone (هاتف)</text>
+                  <text x="12" y="1" text-anchor="middle" fill="#2563eb" font-size="12" font-weight="700" class="font-mono-code">192.168.100.22</text>
+                  <text id="smac-2" x="12" y="17" text-anchor="middle" fill="#94a3b8" font-size="10" class="font-mono-code">MAC: ??:??:??:??:??:??</text>
+                  <text id="sstat-2" x="12" y="32" text-anchor="middle" fill="#64748b" font-size="10" font-weight="700">غير مكتشف</text>
+                </g>
+
+                <!-- Discovered Device 3: Server -->
+                <g id="scan-dev-3" transform="translate(550, 375)" filter="url(#scannerCardShadow)">
+                  <rect id="sbox-3" x="-112" y="-40" width="224" height="80" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="2" />
+                  <circle cx="-86" cy="-12" r="14" fill="#eff6ff" />
+                  <rect x="-94" y="-20" width="16" height="6" rx="1" fill="#2563eb" />
+                  <rect x="-94" y="-11" width="16" height="6" rx="1" fill="#2563eb" />
+                  <text x="12" y="-17" text-anchor="middle" fill="#0f172a" font-size="13" font-weight="800">Server (خادم)</text>
+                  <text x="12" y="1" text-anchor="middle" fill="#2563eb" font-size="12" font-weight="700" class="font-mono-code">192.168.100.35</text>
+                  <text id="smac-3" x="12" y="17" text-anchor="middle" fill="#94a3b8" font-size="10" class="font-mono-code">MAC: ??:??:??:??:??:??</text>
+                  <text id="sstat-3" x="12" y="32" text-anchor="middle" fill="#64748b" font-size="10" font-weight="700">غير مكتشف</text>
+                </g>
+
+                <!-- Dynamic Packets Layer -->
+                <g id="scannerPacketsLayer"></g>
+              </svg>
+            </div>
+          </div>
+
+          <!-- Simulated Terminal Output -->
+          <div class="bg-slate-900 rounded-2xl border border-slate-700 shadow-sm overflow-hidden">
+            <div class="bg-slate-800 px-4 py-2.5 flex items-center justify-between border-b border-slate-700">
+              <div class="flex items-center gap-2">
+                <span class="w-3 h-3 rounded-full bg-rose-500"></span>
+                <span class="w-3 h-3 rounded-full bg-amber-400"></span>
+                <span class="w-3 h-3 rounded-full bg-emerald-500"></span>
+                <span class="text-xs font-bold text-slate-300 mr-2">مخرجات الطرفية (Terminal Output)</span>
+              </div>
+              <span class="text-xs font-mono-code text-slate-400">python3 arp_scanner.py</span>
+            </div>
+            <div id="scannerTerminal" class="p-4 font-mono-code text-xs sm:text-sm text-emerald-400 min-h-[175px] max-h-[220px] overflow-y-auto space-y-1">
+              <div class="text-slate-400">$ Ready. Click "بدء المسح (Run Scan)" to execute...</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Synchronized Python Scapy Code Walkthrough (6 cols) -->
+        <div class="lg:col-span-6 bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-base font-extrabold text-slate-800 flex items-center gap-2">
+              <i class="fa-brands fa-python text-blue-600 text-lg"></i>
+              تتبع كود Python (مكتبة Scapy) خطوة بخطوة
+            </h2>
+            <span class="text-xs font-bold bg-blue-50 text-blue-700 px-2.5 py-1 rounded-lg">Version 5</span>
+          </div>
+
+          <!-- Active Step Description Banner -->
+          <div id="codeStepBanner" class="p-3.5 rounded-xl bg-blue-50 border border-blue-200 text-sm text-blue-900 font-semibold">
+            اضغط على <b>"بدء المسح"</b> لمشاهدة تنفيذ كل سطر برمجي بالتزامن مع حركة الحزم في الشبكة.
+          </div>
+
+          <!-- Code Blocks -->
+          <div class="bg-slate-900 rounded-xl p-4 font-mono-code text-xs sm:text-sm text-slate-200 space-y-2 overflow-x-auto">
+            <div class="text-slate-400 px-2 py-1">import scapy.all as sc</div>
+
+            <!-- Step 1 -->
+            <div id="codeStep1" class="code-step rounded-lg px-3 py-2">
+              <div class="text-slate-400 text-xs"># 1- Creating ARP Request Packet</div>
+              <div><span class="text-sky-300">arp_request</span> = sc.<span class="text-emerald-300">ARP</span>(pdst=<span id="codeSubnetText" class="text-amber-300">'192.168.100.1/24'</span>)</div>
+            </div>
+
+            <!-- Step 2 -->
+            <div id="codeStep2" class="code-step rounded-lg px-3 py-2">
+              <div class="text-slate-400 text-xs"># 2- Creating Ethernet Broadcast &amp; Combining with /</div>
+              <div><span class="text-sky-300">arp_broadcast</span> = sc.<span class="text-emerald-300">Ether</span>(dst=<span class="text-amber-300">"ff:ff:ff:ff:ff:ff"</span>)</div>
+              <div><span class="text-sky-300">arp_request_broadcast</span> = arp_broadcast <span class="text-rose-400 font-bold">/</span> arp_request</div>
+            </div>
+
+            <!-- Step 3 -->
+            <div id="codeStep3" class="code-step rounded-lg px-3 py-2">
+              <div class="text-slate-400 text-xs"># 3- Sending &amp; Receiving Packets at Layer 2</div>
+              <div><span class="text-sky-300">answered</span> = sc.<span class="text-emerald-300">srp</span>(arp_request_broadcast, timeout=<span class="text-orange-300">1</span>, verbose=<span class="text-sky-400">False</span>)[<span class="text-orange-300">0</span>]</div>
+            </div>
+
+            <!-- Step 4 -->
+            <div id="codeStep4" class="code-step rounded-lg px-3 py-2">
+              <div class="text-slate-400 text-xs"># 4- Parsing Answers &amp; Displaying Clients</div>
+              <div><span class="text-sky-400">for</span> ans <span class="text-sky-400">in</span> answered:</div>
+              <div class="pl-5"><span class="text-emerald-300">print</span>(ans[<span class="text-orange-300">1</span>].<span class="text-amber-300">psrc</span> + <span class="text-amber-300">"\t\t"</span> + ans[<span class="text-orange-300">1</span>].<span class="text-amber-300">hwsrc</span>)</div>
+            </div>
+          </div>
+
+          <!-- Quick Legend for Scapy Fields -->
+          <div class="grid grid-cols-2 gap-3 text-xs">
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+              <span class="font-mono-code font-bold text-blue-700">ans[1].psrc</span>
+              <p class="text-slate-600 mt-1">عنوان الـ IP الخاص بالجهاز الذي أرسل الرد.</p>
+            </div>
+            <div class="bg-slate-50 border border-slate-200 rounded-xl p-3">
+              <span class="font-mono-code font-bold text-emerald-700">ans[1].hwsrc</span>
+              <p class="text-slate-600 mt-1">عنوان الـ MAC الفيزيائي للجهاز المستجيب.</p>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ==================== JAVASCRIPT LOGIC ==================== -->
+  <script>
+    // =========================================================
+    // 1. TAB SWITCHING
+    // =========================================================
+    function switchTab(tab) {
+      const tabArp = document.getElementById('tabArp');
+      const tabScanner = document.getElementById('tabScanner');
+      const btnArp = document.getElementById('tabBtnArp');
+      const btnScanner = document.getElementById('tabBtnScanner');
+
+      if (tab === 'arp') {
+        tabArp.classList.remove('hidden');
+        tabScanner.classList.add('hidden');
+        btnArp.className = 'flex-1 md:flex-none px-4 py-2 rounded-lg text-sm font-bold transition-all flex items-center justify-center gap-2 bg-blue-600 text-white shadow';
+        btnScanner.className = 'flex-1 md:flex-none px-4 py-2 rounded-lg text-sm font-bold transition-all flex items-center justify-center gap-2 text-slate-300 hover:text-white';
+      } else {
+        stopAutoPlay();
+        tabArp.classList.add('hidden');
+        tabScanner.classList.remove('hidden');
+        btnScanner.className = 'flex-1 md:flex-none px-4 py-2 rounded-lg text-sm font-bold transition-all flex items-center justify-center gap-2 bg-blue-600 text-white shadow';
+        btnArp.className = 'flex-1 md:flex-none px-4 py-2 rounded-lg text-sm font-bold transition-all flex items-center justify-center gap-2 text-slate-300 hover:text-white';
+      }
+    }
+
+    // =========================================================
+    // 2. SVG PACKET ANIMATION HELPER (requestAnimationFrame)
+    // =========================================================
+    function animatePacket(layerEl, points, label, bgColor, durationMs = 700, onDone = null) {
+      const ns = 'http://www.w3.org/2000/svg';
+      const g = document.createElementNS(ns, 'g');
+
+      const rect = document.createElementNS(ns, 'rect');
+      const pillWidth = Math.max(82, label.length * 7.5 + 18);
+      rect.setAttribute('x', -pillWidth / 2);
+      rect.setAttribute('y', -14);
+      rect.setAttribute('width', pillWidth);
+      rect.setAttribute('height', 28);
+      rect.setAttribute('rx', 14);
+      rect.setAttribute('fill', bgColor);
+      rect.setAttribute('stroke', '#ffffff');
+      rect.setAttribute('stroke-width', '2');
+
+      const text = document.createElementNS(ns, 'text');
+      text.setAttribute('x', 0);
+      text.setAttribute('y', 4);
+      text.setAttribute('text-anchor', 'middle');
+      text.setAttribute('fill', '#ffffff');
+      text.setAttribute('font-size', '11');
+      text.setAttribute('font-weight', '800');
+      text.textContent = label;
+
+      g.appendChild(rect);
+      g.appendChild(text);
+      layerEl.appendChild(g);
+
+      const segments = points.length - 1;
+      const segDuration = durationMs / segments;
+      let startTime = null;
+
+      function frame(ts) {
+        if (!startTime) startTime = ts;
+        const elapsed = ts - startTime;
+        const totalProgress = Math.min(elapsed / durationMs, 1);
+
+        const segIndex = Math.min(Math.floor(elapsed / segDuration), segments - 1);
+        const segProgress = Math.min((elapsed - segIndex * segDuration) / segDuration, 1);
+
+        const p1 = points[segIndex];
+        const p2 = points[segIndex + 1];
+        const x = p1.x + (p2.x - p1.x) * segProgress;
+        const y = p1.y + (p2.y - p1.y) * segProgress;
+
+        g.setAttribute('transform', `translate(${x}, ${y})`);
+
+        if (totalProgress < 1) {
+          requestAnimationFrame(frame);
+        } else {
+          if (g.parentNode) g.parentNode.removeChild(g);
+          if (onDone) onDone();
+        }
+      }
+      requestAnimationFrame(frame);
+    }
+
+    // =========================================================
+    // 3. TAB 1: ARP PROTOCOL STEP-BY-STEP SIMULATOR
+    // =========================================================
+    const HOSTS = {
+      A: { name: 'Host A', ip: '10.0.0.1', mac: 'AA:AA:AA:AA:AA:01', pos: { x: 150, y: 100 } },
+      B: { name: 'Host B', ip: '10.0.0.2', mac: 'BB:BB:BB:BB:BB:02', pos: { x: 610, y: 100 } },
+      C: { name: 'Host C', ip: '10.0.0.3', mac: 'CC:CC:CC:CC:CC:03', pos: { x: 150, y: 340 } },
+      D: { name: 'Host D', ip: '10.0.0.4', mac: 'DD:DD:DD:DD:DD:04', pos: { x: 610, y: 340 } }
+    };
+    const SWITCH_POS = { x: 380, y: 220 };
+
+    let arpState = {
+      targetKey: 'D',
+      step: 0,
+      cache: {},
+      usingFastPath: false,
+      autoPlayTimer: null
+    };
+
+    function updateTargetVisuals() {
+      ['B', 'C', 'D'].forEach(k => {
+        const box = document.getElementById(`box-${k}`);
+        const title = document.getElementById(`title-${k}`);
+        if (k === arpState.targetKey) {
+          box.setAttribute('stroke', '#10b981');
+          box.setAttribute('stroke-width', '2.5');
+          title.textContent = `Host ${k} (الهدف)`;
+          title.setAttribute('fill', '#047857');
+        } else {
+          box.setAttribute('stroke', '#cbd5e1');
+          box.setAttribute('stroke-width', '2');
+          title.textContent = `Host ${k}`;
+          title.setAttribute('fill', '#334155');
+        }
+      });
+
+      const targetIp = HOSTS[arpState.targetKey].ip;
+      const badge = document.getElementById('cacheStatusBadge');
+      if (arpState.cache[targetIp]) {
+        badge.className = 'text-xs font-bold px-3 py-1.5 rounded-full bg-emerald-100 text-emerald-800';
+        badge.innerHTML = '<i class="fa-solid fa-circle-check ml-1"></i>MAC محفوظ في الكاش (إرسال فوري)';
+      } else {
+        badge.className = 'text-xs font-bold px-3 py-1.5 rounded-full bg-amber-100 text-amber-800';
+        badge.innerHTML = '<i class="fa-solid fa-circle-question ml-1"></i>MAC غير محفوظ في الكاش';
+      }
+    }
+
+    function onTargetChange() {
+      stopAutoPlay();
+      arpState.targetKey = document.getElementById('arpTargetSelect').value;
+      arpState.step = 0;
+      arpState.usingFastPath = !!arpState.cache[HOSTS[arpState.targetKey].ip];
+      clearNodeBadgesAndPulses();
+      updateTargetVisuals();
+      renderArpStep();
+    }
+
+    function resetArpSim(clearCache = false) {
+      stopAutoPlay();
+      arpState.step = 0;
+      if (clearCache) {
+        arpState.cache = {};
+      }
+      arpState.usingFastPath = !!arpState.cache[HOSTS[arpState.targetKey].ip];
+      clearNodeBadgesAndPulses();
+      document.getElementById('arpPacketsLayer').innerHTML = '';
+      updateTargetVisuals();
+      renderArpCacheTable();
+      renderArpStep();
+    }
+
+    function clearNodeBadgesAndPulses() {
+      ['A', 'B', 'C', 'D'].forEach(k => {
+        document.getElementById(`badge-${k}`).innerHTML = '';
+        const p = document.getElementById(`pulse-${k}`);
+        p.setAttribute('opacity', '0');
+        p.classList.remove('node-pulse');
+      });
+    }
+
+    function setNodeBadge(hostKey, text, bgColor) {
+      const ns = 'http://www.w3.org/2000/svg';
+      const g = document.getElementById(`badge-${hostKey}`);
+      g.innerHTML = '';
+      const w = Math.max(96, text.length * 8.5 + 16);
+      const rect = document.createElementNS(ns, 'rect');
+      rect.setAttribute('x', -w / 2);
+      rect.setAttribute('y', -12);
+      rect.setAttribute('width', w);
+      rect.setAttribute('height', 24);
+      rect.setAttribute('rx', 12);
+      rect.setAttribute('fill', bgColor);
+
+      const t = document.createElementNS(ns, 'text');
+      t.setAttribute('x', 0);
+      t.setAttribute('y', 4);
+      t.setAttribute('text-anchor', 'middle');
+      t.setAttribute('fill', '#ffffff');
+      t.setAttribute('font-size', '11');
+      t.setAttribute('font-weight', '800');
+      t.textContent = text;
+
+      g.appendChild(rect);
+      g.appendChild(t);
+    }
+
+    function pulseNode(hostKey, color = '#2563eb') {
+      const p = document.getElementById(`pulse-${hostKey}`);
+      p.setAttribute('stroke', color);
+      p.setAttribute('opacity', '1');
+      p.classList.add('node-pulse');
+    }
+
+    function renderArpCacheTable(lookupIp = null, highlightNewIp = null) {
+      const tbody = document.getElementById('arpCacheTableBody');
+      tbody.innerHTML = '';
+
+      const entries = Object.entries(arpState.cache);
+      if (entries.length === 0 && !lookupIp) {
+        tbody.innerHTML = `<tr><td colspan="3" class="py-3 px-3 text-center text-slate-400">الجدول فارغ حالياً</td></tr>`;
+        return;
+      }
+
+      entries.forEach(([ip, mac]) => {
+        const isNew = ip === highlightNewIp;
+        const isHit = ip === lookupIp;
+        const rowClass = isNew ? 'bg-emerald-50 font-bold' : (isHit ? 'bg-blue-50 font-bold' : '');
+        tbody.innerHTML += `
+          <tr class="${rowClass}">
+            <td class="py-2 px-3 font-mono-code text-slate-800">${ip}</td>
+            <td class="py-2 px-3 font-mono-code text-emerald-700">${mac}</td>
+            <td class="py-2 px-3"><span class="px-2 py-0.5 rounded-full text-xs bg-emerald-100 text-emerald-800 font-bold">محفوظ ✓</span></td>
+          </tr>
+        `;
+      });
+
+      if (lookupIp && !arpState.cache[lookupIp]) {
+        tbody.innerHTML += `
+          <tr class="bg-rose-50 font-bold">
+            <td class="py-2 px-3 font-mono-code text-slate-800">${lookupIp}</td>
+            <td class="py-2 px-3 font-mono-code text-rose-600">? (مجهول)</td>
+            <td class="py-2 px-3"><span class="px-2 py-0.5 rounded-full text-xs bg-rose-100 text-rose-700 font-bold">غير موجود</span></td>
+          </tr>
+        `;
+      }
+    }
+
+    function renderPacketInspector(type, ethSrc, ethDst, etherType, payloadHtml) {
+      const badge = document.getElementById('inspectorType');
+      const container = document.getElementById('packetInspectorContent');
+
+      if (!type) {
+        badge.textContent = 'لا توجد حزمة';
+        badge.className = 'text-xs font-mono-code font-bold px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-600';
+        container.innerHTML = `<div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-500 text-center">ستظهر تفاصيل ترويسة Ethernet (الطبقة 2) وحمولة ARP هنا بمجرد إنشاء الحزمة.</div>`;
+        return;
+      }
+
+      badge.textContent = type;
+      const colorMap = {
+        'ARP Request': 'bg-blue-100 text-blue-800',
+        'ARP Reply': 'bg-emerald-100 text-emerald-800',
+        'IP Data Frame': 'bg-amber-100 text-amber-800'
+      };
+      badge.className = `text-xs font-mono-code font-bold px-2.5 py-0.5 rounded-md ${colorMap[type] || 'bg-slate-100 text-slate-700'}`;
+
+      container.innerHTML = `
+        <div class="rounded-xl border border-slate-200 overflow-hidden">
+          <div class="bg-slate-800 text-white px-3 py-1.5 font-bold flex justify-between">
+            <span>Layer 2: Ethernet Header</span>
+            <span class="font-mono-code text-sky-300">${etherType}</span>
+          </div>
+          <div class="p-2.5 bg-slate-50 grid grid-cols-2 gap-2">
+            <div><span class="text-slate-500 block">Src MAC:</span><span class="font-mono-code font-bold text-slate-800">${ethSrc}</span></div>
+            <div><span class="text-slate-500 block">Dst MAC:</span><span class="font-mono-code font-bold ${ethDst === 'FF:FF:FF:FF:FF:FF' ? 'text-blue-700' : 'text-emerald-700'}">${ethDst}</span></div>
+          </div>
+        </div>
+        ${payloadHtml}
+      `;
+    }
+
+    function nextArpStep() {
+      const target = HOSTS[arpState.targetKey];
+      if (arpState.step === 0) {
+        arpState.usingFastPath = !!arpState.cache[target.ip];
+      }
+
+      if (arpState.usingFastPath) {
+        if (arpState.step === 0) arpState.step = 1;
+        else if (arpState.step === 1) arpState.step = 2;
+        else if (arpState.step === 2) arpState.step = 8;
+        else return;
+      } else {
+        if (arpState.step < 8) arpState.step++;
+        else return;
+      }
+      renderArpStep();
+    }
+
+    function prevArpStep() {
+      stopAutoPlay();
+      if (arpState.step <= 0) return;
+      if (arpState.usingFastPath) {
+        if (arpState.step === 8) arpState.step = 2;
+        else arpState.step--;
+      } else {
+        arpState.step--;
+      }
+      renderArpStep();
+    }
+
+    function toggleAutoPlay() {
+      if (arpState.autoPlayTimer) {
+        stopAutoPlay();
+      } else {
+        if (arpState.step === 8) {
+          arpState.step = 0;
+          arpState.usingFastPath = !!arpState.cache[HOSTS[arpState.targetKey].ip];
+        }
+        document.getElementById('autoPlayIcon').className = 'fa-solid fa-pause';
+        document.getElementById('autoPlayText').textContent = 'إيقاف مؤقت';
+        nextArpStep();
+        arpState.autoPlayTimer = setInterval(() => {
+          if (arpState.step >= 8) {
+            stopAutoPlay();
+          } else {
+            nextArpStep();
+          }
+        }, 2100);
+      }
+    }
+
+    function stopAutoPlay() {
+      if (arpState.autoPlayTimer) {
+        clearInterval(arpState.autoPlayTimer);
+        arpState.autoPlayTimer = null;
+      }
+      document.getElementById('autoPlayIcon').className = 'fa-solid fa-play';
+      document.getElementById('autoPlayText').textContent = 'تشغيل تلقائي';
+    }
+
+    function renderArpStep() {
+      const tKey = arpState.targetKey;
+      const target = HOSTS[tKey];
+      const src = HOSTS.A;
+      const step = arpState.step;
+      const layer = document.getElementById('arpPacketsLayer');
+
+      clearNodeBadgesAndPulses();
+      document.getElementById('btnPrevStep').disabled = step === 0;
+      document.getElementById('btnNextStep').disabled = step === 8;
+
+      const progressPct = step === 0 ? 0 : Math.round((step / 8) * 100);
+      document.getElementById('stepProgressBar').style.width = `${progressPct}%`;
+      document.getElementById('stepCounterLabel').textContent = step === 0 ? 'جاهز للبدء' : `الخطوة ${step} من 8`;
+
+      const stepBadge = document.getElementById('stepBadge');
+      const stepTitle = document.getElementById('stepTitle');
+      const stepDesc = document.getElementById('stepDesc');
+
+      if (step === 0) {
+        stepBadge.textContent = 'البداية';
+        stepTitle.textContent = 'مستعد لبدء محاكاة بروتوكول ARP';
+        stepDesc.innerHTML = `الجهاز <b>Host A</b> مستعد للتواصل مع <b>${target.name} (${target.ip})</b>. اضغط على <b>"الخطوة التالية"</b> لبدء المحاكاة.`;
+        renderArpCacheTable();
+        renderPacketInspector(null);
+        return;
+      }
+
+      if (step === 1) {
+        pulseNode('A', '#2563eb');
+        setNodeBadge('A', 'يريد إرسال بيانات', '#2563eb');
+        stepBadge.textContent = 'الخطوة 1: الهدف';
+        stepTitle.textContent = `الجهاز A يريد إرسال بيانات إلى ${target.name}`;
+        stepDesc.innerHTML = `يمتلك الجهاز A عنوان الـ IP للهدف (<span class="font-mono-code font-bold">${target.ip}</span>)، لكن لإرسال الإطار عبر الشبكة المحلية يحتاج إلى معرفة عنوان الـ <b>MAC</b> الفيزيائي.`;
+        renderArpCacheTable();
+        renderPacketInspector(null);
+        return;
+      }
+
+      if (step === 2) {
+        pulseNode('A', '#f59e0b');
+        if (arpState.usingFastPath) {
+          setNodeBadge('A', 'موجود في الكاش ✓', '#10b981');
+          stepBadge.textContent = 'الخطوة 2: فحص الكاش (Hit)';
+          stepTitle.textContent = 'تم العثور على عنوان MAC في ARP Cache!';
+          stepDesc.innerHTML = `قام الجهاز A بفحص جدوله ووجد عنوان MAC الخاص بـ <span class="font-mono-code font-bold">${target.ip}</span> محفوظاً مسبقاً! لذلك لن يرسل طلب ARP وسيرسل البيانات مباشرة في الخطوة التالية.`;
+          renderArpCacheTable(target.ip);
+        } else {
+          setNodeBadge('A', 'فحص الكاش: غير موجود؟', '#f59e0b');
+          stepBadge.textContent = 'الخطوة 2: فحص الكاش (Miss)';
+          stepTitle.textContent = 'فحص جدول ARP Cache في الجهاز A';
+          stepDesc.innerHTML = `يبحث الجهاز A في ذاكرته المحلية: "هل تحدثت مع <span class="font-mono-code font-bold">${target.ip}</span> من قبل؟" النتيجة: <b>غير موجود (?)</b>، لذا يجب استخدام بروتوكول ARP.`;
+          renderArpCacheTable(target.ip);
+        }
+        renderPacketInspector(null);
+        return;
+      }
+
+      if (step === 3) {
+        pulseNode('A', '#2563eb');
+        setNodeBadge('A', 'إنشاء ARP Request', '#2563eb');
+        stepBadge.textContent = 'الخطوة 3: صياغة الطلب';
+        stepTitle.textContent = 'إنشاء حزمة ARP Request';
+        stepDesc.innerHTML = `يقوم الجهاز A بصياغة سؤال محدد: <b>"يا من تملك الـ IP ${target.ip}، ما هو عنوان الـ MAC الخاص بك؟"</b> ويضع عنوان الوجهة على <span class="font-mono-code font-bold">FF:FF:FF:FF:FF:FF</span> للبث.`;
+        renderArpCacheTable(target.ip);
+        renderPacketInspector(
+          'ARP Request', src.mac, 'FF:FF:FF:FF:FF:FF', '0x0806 (ARP)',
+          `<div class="rounded-xl border border-blue-200 overflow-hidden">
+            <div class="bg-blue-600 text-white px-3 py-1.5 font-bold">ARP Payload (Opcode: 1 - Request)</div>
+            <div class="p-2.5 bg-blue-50/50 grid grid-cols-2 gap-2">
+              <div><span class="text-slate-500 block">Sender IP:</span><span class="font-mono-code font-bold">${src.ip}</span></div>
+              <div><span class="text-slate-500 block">Sender MAC:</span><span class="font-mono-code font-bold">${src.mac}</span></div>
+              <div><span class="text-slate-500 block">Target IP:</span><span class="font-mono-code font-bold text-blue-700">${target.ip}</span></div>
+              <div><span class="text-slate-500 block">Target MAC:</span><span class="font-mono-code font-bold text-rose-600">00:00:00:00:00:00</span></div>
+            </div>
+          </div>`
+        );
+        return;
+      }
+
+      if (step === 4) {
+        stepBadge.textContent = 'الخطوة 4: البث الجماعي';
+        stepTitle.textContent = 'إرسال الطلب كـ Broadcast عبر الـ Switch';
+        stepDesc.innerHTML = `تنطلق حزمة ARP Request من الجهاز A إلى الـ <b>Switch</b>، الذي يقوم ببثها إلى <b>جميع الأجهزة المتصلة (B, C, D)</b> لأن عنوان الوجهة هو <span class="font-mono-code font-bold">FF:FF:FF:FF:FF:FF</span>.`;
+        renderArpCacheTable(target.ip);
+        animatePacket(layer, [src.pos, SWITCH_POS], 'ARP Req', '#2563eb', 550, () => {
+          ['B', 'C', 'D'].forEach(k => {
+            animatePacket(layer, [SWITCH_POS, HOSTS[k].pos], 'Broadcast', '#2563eb', 650);
+          });
+        });
+        return;
+      }
+
+      if (step === 5) {
+        ['B', 'C', 'D'].forEach(k => {
+          pulseNode(k, '#2563eb');
+          setNodeBadge(k, '🔍 فحص الـ IP', '#2563eb');
+        });
+        stepBadge.textContent = 'الخطوة 5: الاستلام والفحص';
+        stepTitle.textContent = 'جميع الأجهزة تستلم الطلب وتفحصه';
+        stepDesc.innerHTML = `كل جهاز على الشبكة يستلم نسخة من حزمة <b>ARP Request</b> ويقارن الـ Target IP (<span class="font-mono-code font-bold">${target.ip}</span>) مع عنوان الـ IP الخاص به.`;
+        return;
+      }
+
+      if (step === 6) {
+        ['B', 'C', 'D'].forEach(k => {
+          if (k !== tKey) {
+            setNodeBadge(k, '❌ تجاهل (Discard)', '#ef4444');
+          } else {
+            pulseNode(k, '#10b981');
+            setNodeBadge(k, '✅ نعم، هذا أنا!', '#10b981');
+          }
+        });
+        stepBadge.textContent = 'الخطوة 6: التجاهل الصامت';
+        stepTitle.textContent = 'الأجهزة غير المعنية تتجاهل الطلب (Discard)';
+        stepDesc.innerHTML = `الأجهزة التي لا يطابق عنوانها <span class="font-mono-code font-bold">${target.ip}</span> تقوم بتجاهل الحزمة بصمت (Discard)، بينما يتعرف <b>${target.name}</b> على عنوانه ويستعد للرد.`;
+        return;
+      }
+
+      if (step === 7) {
+        pulseNode(tKey, '#10b981');
+        setNodeBadge(tKey, 'إرسال ARP Reply', '#10b981');
+        stepBadge.textContent = 'الخطوة 7: الرد المباشر';
+        stepTitle.textContent = `إرسال الرد كـ Unicast من ${target.name} إلى A`;
+        stepDesc.innerHTML = `يرسل <b>${target.name}</b> حزمة <b>ARP Reply</b> مباشرة (Unicast) إلى الجهاز A فقط، متضمنة عنوان الـ MAC الخاص به (<span class="font-mono-code font-bold">${target.mac}</span>).`;
+        renderPacketInspector(
+          'ARP Reply', target.mac, src.mac, '0x0806 (ARP)',
+          `<div class="rounded-xl border border-emerald-200 overflow-hidden">
+            <div class="bg-emerald-600 text-white px-3 py-1.5 font-bold">ARP Payload (Opcode: 2 - Reply)</div>
+            <div class="p-2.5 bg-emerald-50/50 grid grid-cols-2 gap-2">
+              <div><span class="text-slate-500 block">Sender IP:</span><span class="font-mono-code font-bold">${target.ip}</span></div>
+              <div><span class="text-slate-500 block">Sender MAC:</span><span class="font-mono-code font-bold text-emerald-700">${target.mac}</span></div>
+              <div><span class="text-slate-500 block">Target IP:</span><span class="font-mono-code font-bold">${src.ip}</span></div>
+              <div><span class="text-slate-500 block">Target MAC:</span><span class="font-mono-code font-bold">${src.mac}</span></div>
+            </div>
+          </div>`
+        );
+        animatePacket(layer, [target.pos, SWITCH_POS, src.pos], 'ARP Reply', '#10b981', 1000);
+        return;
+      }
+
+      if (step === 8) {
+        arpState.cache[target.ip] = target.mac;
+        updateTargetVisuals();
+        renderArpCacheTable(null, target.ip);
+        pulseNode('A', '#10b981');
+        pulseNode(tKey, '#f59e0b');
+        setNodeBadge('A', 'تم تحديث الكاش ✓', '#10b981');
+        setNodeBadge(tKey, '📦 استلام البيانات', '#f59e0b');
+
+        stepBadge.textContent = 'الخطوة 8: النجاح';
+        stepTitle.textContent = 'تحديث جدول ARP Cache وإرسال البيانات!';
+        stepDesc.innerHTML = `يضيف الجهاز A عنوان الـ MAC الخاص بـ <b>${target.name}</b> إلى جدول الـ ARP Cache للاستخدام المستقبلي، وتنطلق حزمة <b>البيانات الأصلية (Data)</b> مباشرة إلى الهدف!`;
+        renderPacketInspector(
+          'IP Data Frame', src.mac, target.mac, '0x0800 (IPv4)',
+          `<div class="rounded-xl border border-amber-200 overflow-hidden">
+            <div class="bg-amber-500 text-white px-3 py-1.5 font-bold">IPv4 Data Payload</div>
+            <div class="p-2.5 bg-amber-50/50 grid grid-cols-2 gap-2">
+              <div><span class="text-slate-500 block">Src IP:</span><span class="font-mono-code font-bold">${src.ip}</span></div>
+              <div><span class="text-slate-500 block">Dst IP:</span><span class="font-mono-code font-bold">${target.ip}</span></div>
+            </div>
+          </div>`
+        );
+        animatePacket(layer, [src.pos, SWITCH_POS, target.pos], 'Data 📦', '#f59e0b', 1000);
+      }
+    }
+
+    // =========================================================
+    // 4. TAB 2: ARP NETWORK SCANNER (SCAPY) SIMULATOR
+    // =========================================================
+    const SCAN_DEVICES = [
+      { id: 0, name: 'Router', ip: '192.168.100.1', mac: 'A4:2B:8C:10:01:FF', pos: { x: 535, y: 65 } },
+      { id: 1, name: 'Laptop', ip: '192.168.100.15', mac: 'DC:A6:32:45:9A:11', pos: { x: 535, y: 168 } },
+      { id: 2, name: 'Smartphone', ip: '192.168.100.22', mac: '08:00:27:9C:44:E2', pos: { x: 535, y: 272 } },
+      { id: 3, name: 'Server', ip: '192.168.100.35', mac: 'B8:27:EB:6F:12:3A', pos: { x: 535, y: 375 } }
+    ];
+    const SCANNER_POS = { x: 120, y: 220 };
+    const SCAN_SWITCH_POS = { x: 310, y: 220 };
+    let scanRunning = false;
+
+    function highlightCodeStep(stepNum, bannerText) {
+      for (let i = 1; i <= 4; i++) {
+        const el = document.getElementById(`codeStep${i}`);
+        if (i === stepNum) el.classList.add('active');
+        else el.classList.remove('active');
+      }
+      if (bannerText) {
+        document.getElementById('codeStepBanner').innerHTML = bannerText;
+      }
+    }
+
+    function appendTerminal(htmlLine) {
+      const term = document.getElementById('scannerTerminal');
+      const div = document.createElement('div');
+      div.innerHTML = htmlLine;
+      term.appendChild(div);
+      term.scrollTop = term.scrollHeight;
+    }
+
+    function resetScannerSim() {
+      scanRunning = false;
+      document.getElementById('btnRunScan').disabled = false;
+      document.getElementById('scannerPacketsLayer').innerHTML = '';
+      document.getElementById('scannerStatusBadge').textContent = 'جاهز للمسح';
+      document.getElementById('scannerStatusBadge').className = 'text-xs font-bold px-3 py-1 rounded-full bg-slate-100 text-slate-600';
+      SCAN_DEVICES.forEach(d => {
+        document.getElementById(`scan-dev-${d.id}`).setAttribute('filter', 'url(#scannerCardShadow)');
+        document.getElementById(`sbox-${d.id}`).setAttribute('stroke', '#cbd5e1');
+        document.getElementById(`sbox-${d.id}`).setAttribute('fill', '#ffffff');
+        document.getElementById(`smac-${d.id}`).textContent = 'MAC: ??:??:??:??:??:??';
+        document.getElementById(`smac-${d.id}`).setAttribute('fill', '#94a3b8');
+        document.getElementById(`sstat-${d.id}`).textContent = 'غير مكتشف';
+        document.getElementById(`sstat-${d.id}`).setAttribute('fill', '#64748b');
+      });
+      highlightCodeStep(0, 'اضغط على <b>"بدء المسح"</b> لمشاهدة تنفيذ كل سطر برمجي بالتزامن مع حركة الحزم في الشبكة.');
+      document.getElementById('scannerTerminal').innerHTML = '<div class="text-slate-400">$ Ready. Click "بدء المسح (Run Scan)" to execute...</div>';
+    }
+
+    function runScapyScanner() {
+      if (scanRunning) return;
+      resetScannerSim();
+      scanRunning = true;
+      document.getElementById('btnRunScan').disabled = true;
+
+      const subnet = document.getElementById('subnetInput').value.trim() || '192.168.100.1/24';
+      document.getElementById('codeSubnetText').textContent = `'${subnet}'`;
+
+      const statusBadge = document.getElementById('scannerStatusBadge');
+      statusBadge.textContent = 'جاري المسح...';
+      statusBadge.className = 'text-xs font-bold px-3 py-1 rounded-full bg-blue-100 text-blue-700';
+
+      const term = document.getElementById('scannerTerminal');
+      term.innerHTML = '';
+      appendTerminal(`<span class="text-sky-400">$ python3 arp_scanner.py --target ${subnet}</span>`);
+
+      const layer = document.getElementById('scannerPacketsLayer');
+
+      // Step 1: Create ARP Request
+      highlightCodeStep(1, '<b>الخطوة 1:</b> إنشاء حزمة طلب ARP تستهدف جميع العناوين في النطاق <span class="font-mono-code">' + subnet + '</span>.');
+
+      // Step 2: Ether Broadcast & Combine
+      setTimeout(() => {
+        if (!scanRunning) return;
+        highlightCodeStep(2, '<b>الخطوة 2:</b> إنشاء إطار Ethernet للبث (<span class="font-mono-code">ff:ff:ff:ff:ff:ff</span>) ودمجه مع طلب ARP باستخدام معامل القسمة <span class="font-mono-code">/</span>.');
+      }, 1100);
+
+      // Step 3: Send & Receive with srp()
+      setTimeout(() => {
+        if (!scanRunning) return;
+        highlightCodeStep(3, '<b>الخطوة 3:</b> إرسال الحزمة المدمجة عبر الطبقة الثانية بدالة <span class="font-mono-code">sc.srp()</span> وانتظار الردود خلال مهلة ثانية واحدة.');
+        appendTerminal('<span class="text-slate-400">[*] Broadcasting ARP requests...</span>');
+
+        animatePacket(layer, [SCANNER_POS, SCAN_SWITCH_POS], 'ARP Bcast', '#2563eb', 450, () => {
+          SCAN_DEVICES.forEach((dev, idx) => {
+            document.getElementById(`sbox-${dev.id}`).setAttribute('stroke', '#f59e0b');
+            document.getElementById(`sstat-${dev.id}`).textContent = 'قيد المسح...';
+            document.getElementById(`sstat-${dev.id}`).setAttribute('fill', '#d97706');
+
+            animatePacket(layer, [SCAN_SWITCH_POS, dev.pos], 'Who has?', '#2563eb', 500, () => {
+              setTimeout(() => {
+                if (!scanRunning) return;
+                document.getElementById(`scan-dev-${dev.id}`).setAttribute('filter', 'url(#scannerGreenGlow)');
+                document.getElementById(`sbox-${dev.id}`).setAttribute('stroke', '#10b981');
+                document.getElementById(`sbox-${dev.id}`).setAttribute('fill', '#ecfdf5');
+                document.getElementById(`smac-${dev.id}`).textContent = dev.mac;
+                document.getElementById(`smac-${dev.id}`).setAttribute('fill', '#047857');
+                document.getElementById(`sstat-${dev.id}`).textContent = 'تم الاكتشاف ✓';
+                document.getElementById(`sstat-${dev.id}`).setAttribute('fill', '#059669');
+                animatePacket(layer, [dev.pos, SCAN_SWITCH_POS, SCANNER_POS], 'ARP Reply', '#10b981', 650);
+              }, idx * 260);
+            });
+          });
+        });
+      }, 2300);
+
+      // Step 4: Parse & Print Results
+      setTimeout(() => {
+        if (!scanRunning) return;
+        highlightCodeStep(4, '<b>الخطوة 4:</b> المرور على قائمة الردود <span class="font-mono-code">answered</span> واستخراج <span class="font-mono-code">psrc</span> (IP) و <span class="font-mono-code">hwsrc</span> (MAC) لكل جهاز.');
+        appendTerminal('<span class="text-amber-300 font-bold">IP Address\t\tMAC Address</span>');
+        appendTerminal('<span class="text-slate-500">-----------------------------------------</span>');
+
+        SCAN_DEVICES.forEach((dev, idx) => {
+          setTimeout(() => {
+            if (!scanRunning) return;
+            appendTerminal(`${dev.ip.padEnd(18, ' ')} ${dev.mac}`);
+            if (idx === SCAN_DEVICES.length - 1) {
+              appendTerminal(`<span class="text-sky-400 mt-1">[*] Scan complete: ${SCAN_DEVICES.length} active hosts discovered.</span>`);
+              statusBadge.textContent = 'اكتمل المسح ✓';
+              statusBadge.className = 'text-xs font-bold px-3 py-1 rounded-full bg-emerald-100 text-emerald-800';
+              scanRunning = false;
+              document.getElementById('btnRunScan').disabled = false;
+            }
+          }, idx * 320);
+        });
+      }, 4600);
+    }
+
+    // Initialize on load
+    window.addEventListener('DOMContentLoaded', () => {
+      updateTargetVisuals();
+      renderArpCacheTable();
+      renderArpStep();
+    });
+  </script>
+</body>
+</html>
